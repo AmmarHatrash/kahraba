@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>حاسبة الكهرباء</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background-color: #f0f4f8;
+            color: #1e293b;
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+        }
+        .container {
+            background: #ffffff;
+            width: 100%;
+            max-width: 450px;
+            border-radius: 16px;
+            padding: 20px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.08);
+        }
+        h2 {
+            text-align: center;
+            color: #0f172a;
+            margin-top: 0;
+            margin-bottom: 20px;
+            font-size: 1.4rem;
+        }
+        .input-group {
+            margin-bottom: 14px;
+        }
+        label {
+            display: block;
+            margin-bottom: 6px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            color: #334155;
+        }
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #cbd5e1;
+            border-radius: 10px;
+            font-size: 1.1rem;
+            outline: none;
+            transition: border-color 0.2s;
+            background-color: #f8fafc;
+        }
+        input:focus {
+            border-color: #2563eb;
+            background-color: #ffffff;
+        }
+        .row {
+            display: flex;
+            gap: 12px;
+        }
+        .row .input-group {
+            flex: 1;
+        }
+        .result-box {
+            background-color: #f8fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 12px;
+            padding: 15px;
+            margin-top: 18px;
+            white-space: pre-line;
+            line-height: 1.7;
+            font-size: 0.98rem;
+            color: #0f172a;
+        }
+        .highlight {
+            font-weight: bold;
+            color: #16a34a;
+            font-size: 1.15rem;
+            display: block;
+            margin-top: 8px;
+            text-align: center;
+            background: #dcfce7;
+            padding: 8px;
+            border-radius: 8px;
+        }
+        .btn {
+            width: 100%;
+            padding: 14px;
+            border: none;
+            border-radius: 10px;
+            font-size: 1.05rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 12px;
+            transition: opacity 0.2s, transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.98);
+        }
+        .btn-copy {
+            background-color: #2563eb;
+            color: white;
+        }
+        .btn-save {
+            background-color: #0f172a;
+            color: white;
+        }
+        .toast {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #16a34a;
+            color: white;
+            padding: 10px 24px;
+            border-radius: 25px;
+            font-size: 0.95rem;
+            font-weight: bold;
+            opacity: 0;
+            transition: opacity 0.3s;
+            pointer-events: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .toast.show {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>⚡ حاسبة الكهرباء</h2>
+    
+    <div class="row">
+        <div class="input-group">
+            <label for="prevReading">القراءة السابقة</label>
+            <input type="number" id="prevReading" step="any" placeholder="مثال: 224.65" oninput="calculate()">
+        </div>
+        <div class="input-group">
+            <label for="currReading">القراءة الآن</label>
+            <input type="number" id="currReading" step="any" placeholder="مثال: 228.68" oninput="calculate()">
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="input-group">
+            <label for="pricePerKwh">سعر الكيلو</label>
+            <input type="number" id="pricePerKwh" step="any" value="320" oninput="calculate()">
+        </div>
+        <div class="input-group">
+            <label for="fixedFee">بدل فاقد</label>
+            <input type="number" id="fixedFee" step="any" value="600" oninput="calculate()">
+        </div>
+    </div>
+
+    <div id="resultContainer" style="display: none;">
+        <div class="result-box" id="summaryText"></div>
+        <span class="highlight" id="totalHighlight"></span>
+        
+        <button class="btn btn-copy" onclick="copyResult()">📋 نسخ الفاتورة للواتساب</button>
+        <button class="btn btn-save" onclick="saveForNextMonth()">💾 اعتماد القراءة للشهر القادم</button>
+    </div>
+</div>
+
+<div id="toast" class="toast">تم النسخ بنجاح!</div>
+
+<script>
+    // استرجاع البيانات المحفوظة عند فتح الصفحة
+    window.onload = function() {
+        const savedPrev = localStorage.getItem('elec_prevReading');
+        const savedPrice = localStorage.getItem('elec_pricePerKwh');
+        const savedFee = localStorage.getItem('elec_fixedFee');
+
+        if (savedPrev) document.getElementById('prevReading').value = savedPrev;
+        if (savedPrice) document.getElementById('pricePerKwh').value = savedPrice;
+        if (savedFee) document.getElementById('fixedFee').value = savedFee;
+        
+        calculate();
+    };
+
+    function formatNum(num) {
+        // تقريب الكسور العشرية الزائدة الناتجة عن البرمجة مع الحفاظ على الدقة
+        return Number(Math.round(num + 'e4') + 'e-4');
+    }
+
+    let finalCopyText = "";
+
+    function calculate() {
+        const prev = parseFloat(document.getElementById('prevReading').value);
+        const curr = parseFloat(document.getElementById('currReading').value);
+        const price = parseFloat(document.getElementById('pricePerKwh').value) || 0;
+        const fee = parseFloat(document.getElementById('fixedFee').value) || 0;
+
+        const resultContainer = document.getElementById('resultContainer');
+
+        if (isNaN(prev) || isNaN(curr) || curr < prev) {
+            resultContainer.style.display = 'none';
+            return;
+        }
+
+        const diff = formatNum(curr - prev);
+        const consumptionCost = formatNum(diff * price);
+        const total = formatNum(consumptionCost + fee);
+
+        finalCopyText = 
+`الشهر السابق كانت ${prev} 
+القراءة الآن ${curr} 
+الفارق ${diff} 
+كيلو سعر الكيلو ${price} 
+بدل فاقد ${fee}
+${diff} × ${price} = ${consumptionCost}
+${consumptionCost} + ${fee} = ${total} ريال بعد احتساب بدل فاقد
+المختصر عليك ${total} ريال`;
+
+        document.getElementById('summaryText').innerText = finalCopyText;
+        document.getElementById('totalHighlight').innerText = `المختصر عليك: ${total} ريال`;
+        resultContainer.style.display = 'block';
+    }
+
+    function copyResult() {
+        if (!finalCopyText) return;
+        navigator.clipboard.writeText(finalCopyText).then(() => {
+            showToast("✅ تم نسخ الفاتورة! جاهزة للصق في الواتساب");
+        }).catch(() => {
+            // طريقة بديلة للنسخ في بعض المتصفحات القديمة
+            const textArea = document.createElement("textarea");
+            textArea.value = finalCopyText;
+            document.body.appendChild(textArea);
+            textArea.select();
+            document.execCommand("copy");
+            document.body.removeChild(textArea);
+            showToast("✅ تم نسخ الفاتورة!");
+        });
+    }
+
+    function saveForNextMonth() {
+        const curr = document.getElementById('currReading').value;
+        const price = document.getElementById('pricePerKwh').value;
+        const fee = document.getElementById('fixedFee').value;
+
+        if (!curr) return;
+
+        localStorage.setItem('elec_prevReading', curr);
+        localStorage.setItem('elec_pricePerKwh', price);
+        localStorage.setItem('elec_fixedFee', fee);
+
+        document.getElementById('prevReading').value = curr;
+        document.getElementById('currReading').value = '';
+        document.getElementById('resultContainer').style.display = 'none';
+
+        showToast("💾 تم حفظ القراءة كقراءة سابقة للشهر القادم!");
+    }
+
+    function showToast(message) {
+        const toast = document.getElementById('toast');
+        toast.innerText = message;
+        toast.classList.add('show');
+        setTimeout(() => {
+            toast.classList.remove('show');
+        }, 3000);
+    }
+</script>
+
+</body>
+</html>
